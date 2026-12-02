@@ -1,0 +1,8 @@
+# Changelog
+
+## [1.0.0-rc1] - 2026-12-02
+
+### New features
+
+- Extract the nl80211 Netlink packet parser, emitter and wire types from
+  `wl-nl80211`.
