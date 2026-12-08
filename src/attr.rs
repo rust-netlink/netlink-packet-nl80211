@@ -391,7 +391,7 @@ pub(crate) const NL80211_ATTR_STA_FLAGS2: u16 = 67;
 const NL80211_ATTR_CONTROL_PORT: u16 = 68;
 // const NL80211_ATTR_TESTDATA:u16 = 69;
 const NL80211_ATTR_PRIVACY: u16 = 70;
-// const NL80211_ATTR_DISCONNECTED_BY_AP:u16 = 71;
+const NL80211_ATTR_DISCONNECTED_BY_AP: u16 = 71;
 const NL80211_ATTR_STATUS_CODE: u16 = 72;
 const NL80211_ATTR_CIPHER_SUITES_PAIRWISE: u16 = 73;
 const NL80211_ATTR_CIPHER_SUITE_GROUP: u16 = 74;
@@ -914,6 +914,9 @@ pub enum Nl80211Attr {
     /// Whether management frame protection (IEEE 802.11w) is used for the
     /// connection. Mandatory for WPA3.
     UseMfp(Nl80211UseMfp),
+    /// Flag set on a `NL80211_CMD_DISCONNECT` event when the AP initiated
+    /// the disconnect (`NL80211_ATTR_DISCONNECTED_BY_AP`).
+    DisconnectedByAp,
     /// Flag attribute, set when connecting to a privacy-enabled (encrypted)
     /// BSS.
     Privacy,
@@ -1175,6 +1178,7 @@ impl Nla for Nl80211Attr {
             Self::TimedOut => NL80211_ATTR_TIMED_OUT,
             Self::TimeoutReason(_) => NL80211_ATTR_TIMEOUT_REASON,
             Self::UseMfp(_) => NL80211_ATTR_USE_MFP,
+            Self::DisconnectedByAp => NL80211_ATTR_DISCONNECTED_BY_AP,
             Self::Privacy => NL80211_ATTR_PRIVACY,
             Self::WpaVersions(_) => NL80211_ATTR_WPA_VERSIONS,
             Self::CiphersPairwise(_) => NL80211_ATTR_CIPHER_SUITES_PAIRWISE,
@@ -1381,6 +1385,7 @@ impl Nla for Nl80211Attr {
             | Self::ControlPort
             | Self::ControlPortOverNl80211
             | Self::ExternalAuthSupport
+            | Self::DisconnectedByAp
             | Self::Ack
             | Self::SocketOwner
             | Self::ControlPortNoEncrypt
@@ -2122,6 +2127,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                     parse_u32(payload).context(err_msg)?,
                 ))
             }
+            NL80211_ATTR_DISCONNECTED_BY_AP => Self::DisconnectedByAp,
             NL80211_ATTR_PRIVACY => Self::Privacy,
             NL80211_ATTR_WPA_VERSIONS => {
                 let err_msg = format!(

@@ -29,6 +29,21 @@ fn test_captured_reason_code() {
     assert_eq!(buf, raw);
 }
 
+#[test]
+fn test_captured_disconnected_by_ap() {
+    // NL80211_ATTR_DISCONNECTED_BY_AP from a CMD_DISCONNECT event after
+    // hostapd deauthenticated a station on mac80211_hwsim.
+    let raw = vec![0x04, 0x00, 0x47, 0x00];
+    let expected = Nl80211Attr::DisconnectedByAp;
+    assert_eq!(
+        expected,
+        Nl80211Attr::parse(&NlaBuffer::new(&raw).unwrap()).unwrap()
+    );
+    let mut buf = Vec::new();
+    expected.emit(&mut buf).unwrap();
+    assert_eq!(buf, raw);
+}
+
 // NL80211_ATTR_MAC: the BSSID the STA deauthenticates from, taken from the
 // CMD_DEAUTHENTICATE request (02:00:00:00:01:00).
 #[test]
