@@ -253,7 +253,7 @@ const NL80211_ATTR_ACK: u16 = 92;
 // const NL80211_ATTR_PS_STATE:u16 = 93;
 const NL80211_ATTR_CQM: u16 = 94;
 // const NL80211_ATTR_LOCAL_STATE_CHANGE:u16 = 95;
-// const NL80211_ATTR_AP_ISOLATE:u16 = 96;
+const NL80211_ATTR_AP_ISOLATE: u16 = 96;
 // const NL80211_ATTR_WIPHY_TX_POWER_SETTING:u16 = 97;
 const NL80211_ATTR_WIPHY_TX_POWER_LEVEL: u16 = 98;
 const NL80211_ATTR_TX_FRAME_TYPES: u16 = 99;
@@ -323,7 +323,7 @@ const NL80211_ATTR_CENTER_FREQ2: u16 = 161;
 // const NL80211_ATTR_P2P_CTWINDOW:u16 = 162;
 // const NL80211_ATTR_P2P_OPPPS:u16 = 163;
 // const NL80211_ATTR_LOCAL_MESH_POWER_MODE:u16 = 164;
-// const NL80211_ATTR_ACL_POLICY:u16 = 165;
+const NL80211_ATTR_ACL_POLICY: u16 = 165;
 const NL80211_ATTR_MAC_ADDRS: u16 = 166;
 // const NL80211_ATTR_MAC_ACL_MAX:u16 = 167;
 // const NL80211_ATTR_RADAR_EVENT:u16 = 168;
@@ -493,6 +493,46 @@ const NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS: u16 = 323;
 // const NL80211_ATTR_WIPHY_RADIOS:u16 = 331;
 // const NL80211_ATTR_WIPHY_INTERFACE_COMBINATIONS:u16 = 332;
 
+const NL80211_ACL_POLICY_ACCEPT_UNLESS_LISTED: u32 = 0;
+const NL80211_ACL_POLICY_DENY_UNLESS_LISTED: u32 = 1;
+
+/// MAC address ACL policy used with `NL80211_CMD_SET_MAC_ACL` and
+/// `NL80211_CMD_START_AP`.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub enum Nl80211AclPolicy {
+    /// Accept every station not listed in `NL80211_ATTR_MAC_ADDRS`.
+    AcceptUnlessListed,
+    /// Reject every station not listed in `NL80211_ATTR_MAC_ADDRS`.
+    DenyUnlessListed,
+    /// Any other policy value.
+    Other(u32),
+}
+
+impl From<u32> for Nl80211AclPolicy {
+    fn from(value: u32) -> Self {
+        match value {
+            NL80211_ACL_POLICY_ACCEPT_UNLESS_LISTED => Self::AcceptUnlessListed,
+            NL80211_ACL_POLICY_DENY_UNLESS_LISTED => Self::DenyUnlessListed,
+            other => Self::Other(other),
+        }
+    }
+}
+
+impl From<Nl80211AclPolicy> for u32 {
+    fn from(value: Nl80211AclPolicy) -> Self {
+        match value {
+            Nl80211AclPolicy::AcceptUnlessListed => {
+                NL80211_ACL_POLICY_ACCEPT_UNLESS_LISTED
+            }
+            Nl80211AclPolicy::DenyUnlessListed => {
+                NL80211_ACL_POLICY_DENY_UNLESS_LISTED
+            }
+            Nl80211AclPolicy::Other(value) => value,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Nl80211Attr {
@@ -505,6 +545,11 @@ pub enum Nl80211Attr {
     Mac([u8; ETH_ALEN]),
     MacMask([u8; ETH_ALEN]),
     MacAddrs(Vec<[u8; ETH_ALEN]>),
+    /// Whether AP stations may forward traffic to each other
+    /// (`NL80211_ATTR_AP_ISOLATE`).
+    ApIsolate(bool),
+    /// MAC address ACL policy (`NL80211_ATTR_ACL_POLICY`).
+    AclPolicy(Nl80211AclPolicy),
     Wdev(u64),
     Generation(u32),
     Use4Addr(bool),
@@ -817,6 +862,8 @@ impl Nla for Nl80211Attr {
             Self::Mac(_) => NL80211_ATTR_MAC,
             Self::MacMask(_) => NL80211_ATTR_MAC_MASK,
             Self::MacAddrs(_) => NL80211_ATTR_MAC_ADDRS,
+            Self::ApIsolate(_) => NL80211_ATTR_AP_ISOLATE,
+            Self::AclPolicy(_) => NL80211_ATTR_ACL_POLICY,
             Self::Wdev(_) => NL80211_ATTR_WDEV,
             Self::Generation(_) => NL80211_ATTR_GENERATION,
             Self::Use4Addr(_) => NL80211_ATTR_4ADDR,
@@ -1025,6 +1072,8 @@ impl Nla for Nl80211Attr {
             Self::MacAddrs(s) => {
                 MacAddressNlas::from(s).as_slice().emit(out)?
             }
+            Self::ApIsolate(enabled) => out.push(u8::from(*enabled)),
+            Self::AclPolicy(policy) => append_u32(out, (*policy).into()),
             Self::IfName(s) | Self::WiphyName(s) => {
                 out.extend_from_slice(s.as_bytes());
                 out.push(0);
@@ -1238,6 +1287,17 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             }
             NL80211_ATTR_MAC_ADDRS => {
                 Self::MacAddrs(MacAddressNlas::parse(payload)?.into())
+            }
+            // nl80211 uses this attribute both as a u8 in START_AP and as a
+            // zero-length flag in GET_INTERFACE replies.
+            NL80211_ATTR_AP_ISOLATE => {
+                Self::ApIsolate(matches!(payload, [] | [1]))
+            }
+            NL80211_ATTR_ACL_POLICY => {
+                let err_msg = format!(
+                    "Invalid NL80211_ATTR_ACL_POLICY value {payload:?}"
+                );
+                Self::AclPolicy(parse_u32(payload).context(err_msg)?.into())
             }
             NL80211_ATTR_GENERATION => {
                 let err_msg = format!(
