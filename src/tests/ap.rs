@@ -8,8 +8,8 @@
 use netlink_packet_core::{EthernetProtocol, Nla, NlasIterator, Parseable};
 
 use crate::{
-    Nl80211Attr, Nl80211AuthType, Nl80211Command, Nl80211Ssid,
-    Nl80211StationFlagUpdate, Nl80211StationFlags,
+    Nl80211AclPolicy, Nl80211Attr, Nl80211AuthType, Nl80211Command,
+    Nl80211Ssid, Nl80211StationFlagUpdate, Nl80211StationFlags,
 };
 
 fn emit(attr: &Nl80211Attr) -> Vec<u8> {
@@ -112,6 +112,35 @@ fn test_captured_start_ap_request() {
     assert_eq!(60, beacon_head.len());
     assert_eq!(23, beacon_tail.len());
     assert_eq!(10, ie.len());
+}
+
+#[test]
+fn test_captured_ap_isolate() {
+    // NL80211_ATTR_AP_ISOLATE from START_AP sent by shuli-apd with
+    // `ap_isolate: true` on mac80211_hwsim.
+    let raw = vec![0x05, 0x00, 0x60, 0x00, 0x01, 0x00, 0x00, 0x00];
+    assert_parse_emit_roundtrip(&raw);
+    assert_eq!(parse_attrs(&raw), vec![Nl80211Attr::ApIsolate(true)]);
+}
+
+#[test]
+fn test_captured_set_mac_acl_request() {
+    // Attribute region of SET_MAC_ACL sent by shuli-apd with
+    // `macaddr_acl: 1` and one accepted MAC on mac80211_hwsim.
+    let raw = vec![
+        0x08, 0x00, 0x03, 0x00, 0x76, 0x04, 0x00, 0x00, // IFINDEX 1142
+        0x10, 0x00, 0xa6, 0x00, 0x0a, 0x00, 0x00, 0x00, // MAC_ADDRS
+        // 02:00:00:00:00:01
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00, 0xa5, 0x00,
+        0x01, 0x00, 0x00, 0x00, // ACL_POLICY 1
+    ];
+    assert_parse_emit_roundtrip(&raw);
+    let attrs = parse_attrs(&raw);
+    assert!(attrs.contains(&Nl80211Attr::MacAddrs(vec![[
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x01
+    ]])));
+    assert!(attrs
+        .contains(&Nl80211Attr::AclPolicy(Nl80211AclPolicy::DenyUnlessListed)));
 }
 
 #[test]
