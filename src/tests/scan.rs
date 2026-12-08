@@ -52,6 +52,71 @@ fn test_trigger_scan() {
 
     expected.emit(&mut buf).unwrap();
 
+    // The kernel sends this notification with a non-nested SSID list, while
+    // emission uses the nested form required for scan requests.
+    let mut nested = raw.clone();
+    nested[15] = 0x80;
+    assert_eq!(buf, nested);
+}
+
+// nlmon capture of the hidden-network NL80211_CMD_TRIGGER_SCAN request sent
+// by wpa_supplicant on an MT7925E (kernel 6.18.42-1-lts). The SSID list is
+// marked `NLA_F_NESTED`; cfg80211 validates `NL80211_ATTR_SCAN_SSIDS` with
+// `NLA_NESTED` and rejects the attribute when the flag is missing, which
+// turned directed probes into a passive scan.
+#[test]
+fn test_trigger_scan_with_nested_ssids() {
+    let raw = vec![
+        0x21, 0x00, 0x00, 0x00, // genl header: TRIGGER_SCAN, version 0
+        // NL80211_ATTR_WDEV
+        0x0c, 0x00, 0x99, 0x00, 0x01, 0x00, 0x00, 0x00, 0x41, 0x01, 0x00, 0x00,
+        // NL80211_ATTR_SCAN_SSIDS (nested) with one wildcard SSID
+        0x08, 0x00, 0x2d, 0x80, 0x04, 0x00, 0x01, 0x00,
+        // NL80211_ATTR_IE
+        0x1c, 0x00, 0x2a, 0x00, 0x7f, 0x0b, 0x04, 0x00, 0x4a, 0x02, 0x01, 0x40,
+        0x40, 0x40, 0x00, 0x01, 0x20, 0x72, 0x00, 0xdd, 0x07, 0x50, 0x6f, 0x9a,
+        0x16, 0x03, 0x01, 0x03,
+        // NL80211_ATTR_SCAN_FLAGS: NL80211_SCAN_FLAG_COLOCATED_6GHZ
+        0x08, 0x00, 0x9e, 0x00, 0x00, 0x40, 0x00, 0x00,
+    ];
+
+    let family_id = 0x2b;
+
+    let expected = GenlMessage::new(
+        GenlHeader {
+            cmd: NL80211_CMD_TRIGGER_SCAN,
+            version: 0,
+        },
+        Nl80211Message {
+            cmd: Nl80211Command::TriggerScan,
+            attributes: vec![
+                Nl80211Attr::Wdev(0x0000_0141_0000_0001),
+                Nl80211Attr::ScanSsids(vec![Nl80211Ssid::default()]),
+                Nl80211Attr::Ie(vec![
+                    0x7f, 0x0b, 0x04, 0x00, 0x4a, 0x02, 0x01, 0x40, 0x40, 0x40,
+                    0x00, 0x01, 0x20, 0x72, 0x00, 0xdd, 0x07, 0x50, 0x6f, 0x9a,
+                    0x16, 0x03, 0x01, 0x03,
+                ]),
+                Nl80211Attr::ScanFlags(Nl80211ScanFlags::Colocated6Ghz),
+            ],
+        },
+        family_id,
+    );
+
+    let mut netlink_header = NetlinkHeader::default();
+
+    netlink_header.message_type = family_id;
+
+    assert_eq!(
+        expected,
+        GenlMessage::<Nl80211Message>::deserialize(&netlink_header, &raw,)
+            .unwrap()
+    );
+
+    let mut buf = Vec::new();
+
+    expected.emit(&mut buf).unwrap();
+
     assert_eq!(buf, raw);
 }
 
