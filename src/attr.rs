@@ -631,7 +631,7 @@ const NL80211_ATTR_WIPHY_FREQ_OFFSET: u16 = 290;
 // const NL80211_ATTR_MBSSID_ELEMS:u16 = 307;
 // const NL80211_ATTR_RADAR_BACKGROUND:u16 = 308;
 const NL80211_ATTR_AP_SETTINGS_FLAGS: u16 = 309;
-// const NL80211_ATTR_EHT_CAPABILITY:u16 = 310;
+const NL80211_ATTR_EHT_CAPABILITY: u16 = 310;
 // const NL80211_ATTR_DISABLE_EHT:u16 = 311;
 const NL80211_ATTR_MLO_LINKS: u16 = 312;
 // Covered in mlo.rs
@@ -816,6 +816,9 @@ pub enum Nl80211Attr {
     /// HE Capabilities element body without the Element ID Extension octet
     /// (`NL80211_ATTR_HE_CAPABILITY`).
     HeCapability(Vec<u8>),
+    /// EHT Capabilities element body without the Element ID and Element ID
+    /// Extension octets (`NL80211_ATTR_EHT_CAPABILITY`).
+    EhtCapability(Vec<u8>),
     /// Hidden SSID mode (`NL80211_ATTR_HIDDEN_SSID`).
     HiddenSsid(u32),
     /// Information elements for Probe Response frames
@@ -1125,6 +1128,7 @@ impl Nla for Nl80211Attr {
             }
             Self::HtCapability(_) => NL80211_ATTR_HT_CAPABILITY,
             Self::HeCapability(_) => NL80211_ATTR_HE_CAPABILITY,
+            Self::EhtCapability(_) => NL80211_ATTR_EHT_CAPABILITY,
             Self::HiddenSsid(_) => NL80211_ATTR_HIDDEN_SSID,
             Self::IeProbeResp(_) => NL80211_ATTR_IE_PROBE_RESP,
             Self::IeAssocResp(_) => NL80211_ATTR_IE_ASSOC_RESP,
@@ -1339,6 +1343,7 @@ impl Nla for Nl80211Attr {
             | Self::StaSupportedOperClasses(b)
             | Self::HtCapability(b)
             | Self::HeCapability(b)
+            | Self::EhtCapability(b)
             | Self::IeProbeResp(b)
             | Self::IeAssocResp(b)
             | Self::ProbeResp(b) => out.extend_from_slice(b),
@@ -1706,6 +1711,9 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             }
             NL80211_ATTR_HT_CAPABILITY => Self::HtCapability(payload.to_vec()),
             NL80211_ATTR_HE_CAPABILITY => Self::HeCapability(payload.to_vec()),
+            NL80211_ATTR_EHT_CAPABILITY => {
+                Self::EhtCapability(payload.to_vec())
+            }
             NL80211_ATTR_HIDDEN_SSID => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_HIDDEN_SSID value {payload:?}"

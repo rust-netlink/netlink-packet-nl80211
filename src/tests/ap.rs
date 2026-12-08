@@ -182,6 +182,24 @@ fn test_captured_new_station_ht_he_capabilities() {
 }
 
 #[test]
+fn test_captured_new_station_eht_capability() {
+    // NL80211_ATTR_EHT_CAPABILITY from NEW_STATION sent by hostapd when an
+    // EHT station associated to an AP on mac80211_hwsim.
+    let raw = vec![
+        0x17, 0x00, 0x36, 0x01, 0x07, 0x00, 0xfc, 0x1f, 0x3f, 0xfe, 0xff, 0xff,
+        0x3f, 0x37, 0x00, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x00, 0x00, 0x00,
+    ];
+    assert_parse_emit_roundtrip(&raw);
+    assert_eq!(
+        parse_attrs(&raw),
+        vec![Nl80211Attr::EhtCapability(vec![
+            0x07, 0x00, 0xfc, 0x1f, 0x3f, 0xfe, 0xff, 0xff, 0x3f, 0x37, 0x00,
+            0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x00, 0x00,
+        ])]
+    );
+}
+
+#[test]
 fn test_captured_stop_ap_request() {
     // pkt 305 STOP_AP (28 bytes)
     let raw = vec![
