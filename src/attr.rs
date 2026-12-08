@@ -489,7 +489,7 @@ const NL80211_ATTR_CENTER_FREQ2: u16 = 161;
 const NL80211_ATTR_ACL_POLICY: u16 = 165;
 const NL80211_ATTR_MAC_ADDRS: u16 = 166;
 // const NL80211_ATTR_MAC_ACL_MAX:u16 = 167;
-// const NL80211_ATTR_RADAR_EVENT:u16 = 168;
+const NL80211_ATTR_RADAR_EVENT: u16 = 168;
 const NL80211_ATTR_EXT_CAPA: u16 = 169;
 const NL80211_ATTR_EXT_CAPA_MASK: u16 = 170;
 const NL80211_ATTR_STA_CAPABILITY: u16 = 171;
@@ -696,6 +696,55 @@ impl From<Nl80211AclPolicy> for u32 {
     }
 }
 
+/// Type of radar event carried by `NL80211_ATTR_RADAR_EVENT`
+/// (`enum nl80211_radar_event`).
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[non_exhaustive]
+pub enum Nl80211RadarEvent {
+    /// Radar was detected.
+    Detected,
+    /// CAC finished without detecting radar.
+    CacFinished,
+    /// CAC was aborted.
+    CacAborted,
+    /// Non-occupancy period finished.
+    NopFinished,
+    /// Pre-CAC expired.
+    PreCacExpired,
+    /// CAC was started.
+    CacStarted,
+    /// Any other event value.
+    Other(u32),
+}
+
+impl From<u32> for Nl80211RadarEvent {
+    fn from(value: u32) -> Self {
+        match value {
+            0 => Self::Detected,
+            1 => Self::CacFinished,
+            2 => Self::CacAborted,
+            3 => Self::NopFinished,
+            4 => Self::PreCacExpired,
+            5 => Self::CacStarted,
+            other => Self::Other(other),
+        }
+    }
+}
+
+impl From<Nl80211RadarEvent> for u32 {
+    fn from(value: Nl80211RadarEvent) -> Self {
+        match value {
+            Nl80211RadarEvent::Detected => 0,
+            Nl80211RadarEvent::CacFinished => 1,
+            Nl80211RadarEvent::CacAborted => 2,
+            Nl80211RadarEvent::NopFinished => 3,
+            Nl80211RadarEvent::PreCacExpired => 4,
+            Nl80211RadarEvent::CacStarted => 5,
+            Nl80211RadarEvent::Other(value) => value,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 #[non_exhaustive]
 pub enum Nl80211Attr {
@@ -718,6 +767,8 @@ pub enum Nl80211Attr {
     RegAlpha2([u8; 2]),
     /// Regulatory rules (`NL80211_ATTR_REG_RULES`).
     RegRules(Vec<Nl80211RegRule>),
+    /// Radar event (`NL80211_ATTR_RADAR_EVENT`).
+    RadarEvent(Nl80211RadarEvent),
     Wdev(u64),
     Generation(u32),
     Use4Addr(bool),
@@ -1043,6 +1094,7 @@ impl Nla for Nl80211Attr {
             Self::AclPolicy(_) => NL80211_ATTR_ACL_POLICY,
             Self::RegAlpha2(_) => NL80211_ATTR_REG_ALPHA2,
             Self::RegRules(_) => NL80211_ATTR_REG_RULES,
+            Self::RadarEvent(_) => NL80211_ATTR_RADAR_EVENT,
             Self::Wdev(_) => NL80211_ATTR_WDEV,
             Self::Generation(_) => NL80211_ATTR_GENERATION,
             Self::Use4Addr(_) => NL80211_ATTR_4ADDR,
@@ -1263,6 +1315,7 @@ impl Nla for Nl80211Attr {
             Self::RegRules(rules) => {
                 Nl80211RegRulesNlas::from(rules).as_slice().emit(out)?
             }
+            Self::RadarEvent(event) => append_u32(out, (*event).into()),
             Self::IfName(s) | Self::WiphyName(s) => {
                 out.extend_from_slice(s.as_bytes());
                 out.push(0);
@@ -1505,6 +1558,12 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 Self::RegAlpha2(country)
             }
             NL80211_ATTR_REG_RULES => Self::RegRules(parse_reg_rules(payload)?),
+            NL80211_ATTR_RADAR_EVENT => {
+                let err_msg = format!(
+                    "Invalid NL80211_ATTR_RADAR_EVENT value {payload:?}"
+                );
+                Self::RadarEvent(parse_u32(payload).context(err_msg)?.into())
+            }
             NL80211_ATTR_GENERATION => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_GENERATION value {payload:?}"
