@@ -10,7 +10,9 @@
 
 use netlink_packet_core::{EthernetProtocol, Nla, NlaBuffer, Parseable};
 
-use crate::{Nl80211Attr, Nl80211KeyAttr, Nl80211KeyDefaultType};
+use crate::{
+    Nl80211Attr, Nl80211KeyAttr, Nl80211KeyDefaultType, Nl80211KeyType,
+};
 
 fn assert_roundtrip(expected: Nl80211Attr, raw: Vec<u8>) {
     assert_eq!(
@@ -141,6 +143,38 @@ fn test_captured_set_key_group_default_types() {
         Nl80211KeyAttr::Idx(1),
         Nl80211KeyAttr::Default,
         Nl80211KeyAttr::DefaultTypes(vec![Nl80211KeyDefaultType::Multicast]),
+    ]);
+    assert_roundtrip(expected, raw);
+}
+
+// Nested NL80211_ATTR_KEY from CMD_NEW_KEY installing the Beacon Integrity
+// GTK (BIGTK) at index 6 with NL80211_KEY_DEFAULT_BEACON. Captured on an
+// nlmon interface while shuli-apd enabled beacon protection on
+// mac80211_hwsim.
+#[test]
+fn test_captured_new_key_default_beacon() {
+    let raw = vec![
+        0x48, 0x00, 0x50, 0x00, // len=72, type=80 (NL80211_ATTR_KEY)
+        0x14, 0x00, 0x01, 0x00, // KEY_DATA, len 20
+        0xfe, 0xaa, 0x35, 0x64, 0xf1, 0xd7, 0x8d, 0x7b, 0x30, 0x4b, 0xe8, 0xee,
+        0xfb, 0xd5, 0x5a, 0x74, 0x08, 0x00, 0x03, 0x00, // KEY_CIPHER
+        0x06, 0xac, 0x0f, 0x00, 0x05, 0x00, 0x02, 0x00, // KEY_IDX = 6
+        0x06, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x04, 0x00, // KEY_SEQ
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x07, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x08, 0x00, 0x04, 0x00, 0x02, 0x00,
+        0x04, 0x00, 0x0a, 0x00, // KEY_DEFAULT_BEACON
+    ];
+    let expected = Nl80211Attr::Key(vec![
+        Nl80211KeyAttr::Data(vec![
+            0xfe, 0xaa, 0x35, 0x64, 0xf1, 0xd7, 0x8d, 0x7b, 0x30, 0x4b, 0xe8,
+            0xee, 0xfb, 0xd5, 0x5a, 0x74,
+        ]),
+        Nl80211KeyAttr::Cipher(0x000F_AC06),
+        Nl80211KeyAttr::Idx(6),
+        Nl80211KeyAttr::Seq(vec![0u8; 6]),
+        Nl80211KeyAttr::Type(Nl80211KeyType::Group),
+        Nl80211KeyAttr::DefaultTypes(vec![Nl80211KeyDefaultType::Multicast]),
+        Nl80211KeyAttr::DefaultBeacon,
     ]);
     assert_roundtrip(expected, raw);
 }

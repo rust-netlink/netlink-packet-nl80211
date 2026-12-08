@@ -58,6 +58,7 @@ const NL80211_KEY_DEFAULT_MGMT: u16 = 6;
 const NL80211_KEY_TYPE: u16 = 7;
 const NL80211_KEY_DEFAULT_TYPES: u16 = 8;
 const NL80211_KEY_MODE: u16 = 9;
+const NL80211_KEY_DEFAULT_BEACON: u16 = 10;
 
 const NL80211_KEY_DEFAULT_TYPE_UNICAST: u8 = 1;
 const NL80211_KEY_DEFAULT_TYPE_MULTICAST: u8 = 2;
@@ -135,6 +136,8 @@ pub enum Nl80211KeyAttr {
     Default,
     /// Flag marking the key as the default management-frame (BIP) key.
     DefaultMgmt,
+    /// Flag marking the key as the default Beacon frame key.
+    DefaultBeacon,
     /// Key type (pairwise/group/PMK).
     Type(Nl80211KeyType),
     /// Key mode (see kernel `enum nl80211_key_mode`).
@@ -155,6 +158,7 @@ impl Nla for Nl80211KeyAttr {
             Self::Seq(_) => NL80211_KEY_SEQ,
             Self::Default => NL80211_KEY_DEFAULT,
             Self::DefaultMgmt => NL80211_KEY_DEFAULT_MGMT,
+            Self::DefaultBeacon => NL80211_KEY_DEFAULT_BEACON,
             Self::Type(_) => NL80211_KEY_TYPE,
             Self::DefaultTypes(_) => NL80211_KEY_DEFAULT_TYPES,
             Self::Mode(_) => NL80211_KEY_MODE,
@@ -168,7 +172,7 @@ impl Nla for Nl80211KeyAttr {
             Self::Idx(d) | Self::Mode(d) => append_u8(out, *d),
             Self::Cipher(d) => append_u32(out, *d),
             Self::Type(d) => append_u32(out, u32::from(*d)),
-            Self::Default | Self::DefaultMgmt => (),
+            Self::Default | Self::DefaultMgmt | Self::DefaultBeacon => (),
             Self::DefaultTypes(types) => types.as_slice().emit(out)?,
             Self::Other(attr) => append_bytes(out, attr.value()),
         }
@@ -200,6 +204,7 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211KeyAttr {
             }
             NL80211_KEY_DEFAULT => Self::Default,
             NL80211_KEY_DEFAULT_MGMT => Self::DefaultMgmt,
+            NL80211_KEY_DEFAULT_BEACON => Self::DefaultBeacon,
             NL80211_KEY_DEFAULT_TYPES => {
                 let err_msg = format!(
                     "Invalid NL80211_KEY_DEFAULT_TYPES value {payload:?}"
