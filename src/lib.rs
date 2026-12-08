@@ -53,7 +53,10 @@ pub mod wiphy;
 mod tests;
 
 pub use self::{
-    attr::{Nl80211AclPolicy, Nl80211Attr, NL80211_ATTR_MLD_ADDR},
+    attr::{
+        Nl80211AclPolicy, Nl80211Attr, Nl80211RegRule, Nl80211RegRuleAttr,
+        NL80211_ATTR_MLD_ADDR,
+    },
     band::Ieee80211OperatingClass,
     channel::Nl80211ChannelWidth,
     command::Nl80211Command,

@@ -30,10 +30,10 @@
  */
 
 use netlink_packet_core::{
-    append_u16, append_u32, append_u64, parse_string, parse_u16, parse_u32,
-    parse_u64, parse_u8, DecodeError, DefaultNla, Emitable, EncodeError,
-    ErrorContext, EthernetProtocol, Nla, NlaBuffer, NlasIterator, Parseable,
-    ParseableParametrized, NLA_F_NESTED,
+    append_u16, append_u32, append_u64, parse_i8, parse_string, parse_u16,
+    parse_u32, parse_u64, parse_u8, DecodeError, DefaultNla, Emitable,
+    EncodeError, ErrorContext, EthernetProtocol, Nla, NlaBuffer, NlasIterator,
+    Parseable, ParseableParametrized, NLA_F_NESTED,
 };
 
 use crate::{
@@ -156,6 +156,169 @@ impl Nla for MacAddressNla {
     }
 }
 
+const NL80211_ATTR_REG_RULE_FLAGS: u16 = 1;
+const NL80211_ATTR_FREQ_RANGE_START: u16 = 2;
+const NL80211_ATTR_FREQ_RANGE_END: u16 = 3;
+const NL80211_ATTR_FREQ_RANGE_MAX_BW: u16 = 4;
+const NL80211_ATTR_POWER_RULE_MAX_ANT_GAIN: u16 = 5;
+const NL80211_ATTR_POWER_RULE_MAX_EIRP: u16 = 6;
+const NL80211_ATTR_DFS_CAC_TIME: u16 = 7;
+const NL80211_ATTR_POWER_RULE_PSD: u16 = 8;
+
+/// One regulatory rule in `NL80211_ATTR_REG_RULES`.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Nl80211RegRule(pub Vec<Nl80211RegRuleAttr>);
+
+impl std::ops::Deref for Nl80211RegRule {
+    type Target = Vec<Nl80211RegRuleAttr>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+/// Attribute of one regulatory rule (`enum nl80211_reg_rule_attr`).
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[non_exhaustive]
+pub enum Nl80211RegRuleAttr {
+    /// Regulatory rule flags (`enum nl80211_reg_rule_flags`).
+    Flags(u32),
+    /// Start of the frequency range in KHz.
+    FreqRangeStart(u32),
+    /// End of the frequency range in KHz.
+    FreqRangeEnd(u32),
+    /// Maximum bandwidth in KHz.
+    FreqRangeMaxBw(u32),
+    /// Maximum antenna gain in mBi.
+    PowerRuleMaxAntGain(u32),
+    /// Maximum EIRP in mBm.
+    PowerRuleMaxEirp(u32),
+    /// DFS CAC time in milliseconds.
+    DfsCacTime(u32),
+    /// Power spectral density in dBm.
+    PowerRulePsd(i8),
+    Other(DefaultNla),
+}
+
+impl Nla for Nl80211RegRuleAttr {
+    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        match self {
+            Self::Flags(value)
+            | Self::FreqRangeStart(value)
+            | Self::FreqRangeEnd(value)
+            | Self::FreqRangeMaxBw(value)
+            | Self::PowerRuleMaxAntGain(value)
+            | Self::PowerRuleMaxEirp(value)
+            | Self::DfsCacTime(value) => append_u32(out, *value),
+            Self::PowerRulePsd(value) => out.push(*value as u8),
+            Self::Other(attr) => out.extend_from_slice(attr.value()),
+        }
+        Ok(())
+    }
+
+    fn kind(&self) -> u16 {
+        match self {
+            Self::Flags(_) => NL80211_ATTR_REG_RULE_FLAGS,
+            Self::FreqRangeStart(_) => NL80211_ATTR_FREQ_RANGE_START,
+            Self::FreqRangeEnd(_) => NL80211_ATTR_FREQ_RANGE_END,
+            Self::FreqRangeMaxBw(_) => NL80211_ATTR_FREQ_RANGE_MAX_BW,
+            Self::PowerRuleMaxAntGain(_) => {
+                NL80211_ATTR_POWER_RULE_MAX_ANT_GAIN
+            }
+            Self::PowerRuleMaxEirp(_) => NL80211_ATTR_POWER_RULE_MAX_EIRP,
+            Self::DfsCacTime(_) => NL80211_ATTR_DFS_CAC_TIME,
+            Self::PowerRulePsd(_) => NL80211_ATTR_POWER_RULE_PSD,
+            Self::Other(attr) => attr.kind(),
+        }
+    }
+}
+
+impl<'a> Parseable<NlaBuffer<'a>> for Nl80211RegRuleAttr {
+    fn parse(buf: &NlaBuffer<'a>) -> Result<Self, DecodeError> {
+        let payload = buf.value();
+        let err_msg = format!("Invalid regulatory rule attribute {payload:?}");
+        Ok(match buf.kind() {
+            NL80211_ATTR_REG_RULE_FLAGS => {
+                Self::Flags(parse_u32(payload).context(err_msg)?)
+            }
+            NL80211_ATTR_FREQ_RANGE_START => {
+                Self::FreqRangeStart(parse_u32(payload).context(err_msg)?)
+            }
+            NL80211_ATTR_FREQ_RANGE_END => {
+                Self::FreqRangeEnd(parse_u32(payload).context(err_msg)?)
+            }
+            NL80211_ATTR_FREQ_RANGE_MAX_BW => {
+                Self::FreqRangeMaxBw(parse_u32(payload).context(err_msg)?)
+            }
+            NL80211_ATTR_POWER_RULE_MAX_ANT_GAIN => {
+                Self::PowerRuleMaxAntGain(parse_u32(payload).context(err_msg)?)
+            }
+            NL80211_ATTR_POWER_RULE_MAX_EIRP => {
+                Self::PowerRuleMaxEirp(parse_u32(payload).context(err_msg)?)
+            }
+            NL80211_ATTR_DFS_CAC_TIME => {
+                Self::DfsCacTime(parse_u32(payload).context(err_msg)?)
+            }
+            NL80211_ATTR_POWER_RULE_PSD => {
+                Self::PowerRulePsd(parse_i8(payload).context(err_msg)?)
+            }
+            _ => Self::Other(DefaultNla::parse(buf)?),
+        })
+    }
+}
+
+struct Nl80211RegRuleNla {
+    index: u16,
+    attrs: Vec<Nl80211RegRuleAttr>,
+}
+
+impl Nla for Nl80211RegRuleNla {
+    fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        self.attrs.as_slice().emit(out)
+    }
+
+    fn kind(&self) -> u16 {
+        self.index
+    }
+}
+
+struct Nl80211RegRulesNlas(Vec<Nl80211RegRuleNla>);
+
+impl std::ops::Deref for Nl80211RegRulesNlas {
+    type Target = Vec<Nl80211RegRuleNla>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl From<&Vec<Nl80211RegRule>> for Nl80211RegRulesNlas {
+    fn from(rules: &Vec<Nl80211RegRule>) -> Self {
+        Self(
+            rules
+                .iter()
+                .enumerate()
+                .map(|(index, rule)| Nl80211RegRuleNla {
+                    index: index as u16,
+                    attrs: rule.0.clone(),
+                })
+                .collect(),
+        )
+    }
+}
+
+fn parse_reg_rules(payload: &[u8]) -> Result<Vec<Nl80211RegRule>, DecodeError> {
+    let mut rules = Vec::new();
+    for rule in NlasIterator::new(payload)? {
+        let mut attrs = Vec::new();
+        for attr in NlasIterator::new(rule.value())? {
+            attrs.push(Nl80211RegRuleAttr::parse(&attr)?);
+        }
+        rules.push(Nl80211RegRule(attrs));
+    }
+    Ok(rules)
+}
+
 // const NL80211_ATTR_UNSPEC:u16 = 0;
 const NL80211_ATTR_WIPHY: u16 = 1;
 const NL80211_ATTR_WIPHY_NAME: u16 = 2;
@@ -190,8 +353,8 @@ const NL80211_ATTR_WIPHY_BANDS: u16 = 22;
 // const NL80211_ATTR_BSS_SHORT_SLOT_TIME:u16 = 30;
 // const NL80211_ATTR_HT_CAPABILITY:u16 = 31;
 const NL80211_ATTR_SUPPORTED_IFTYPES: u16 = 32;
-// const NL80211_ATTR_REG_ALPHA2:u16 = 33;
-// const NL80211_ATTR_REG_RULES:u16 = 34;
+const NL80211_ATTR_REG_ALPHA2: u16 = 33;
+const NL80211_ATTR_REG_RULES: u16 = 34;
 // const NL80211_ATTR_MESH_CONFIG:u16 = 35;
 const NL80211_ATTR_BSS_BASIC_RATES: u16 = 36;
 // const NL80211_ATTR_WIPHY_TXQ_PARAMS:u16 = 37;
@@ -550,6 +713,11 @@ pub enum Nl80211Attr {
     ApIsolate(bool),
     /// MAC address ACL policy (`NL80211_ATTR_ACL_POLICY`).
     AclPolicy(Nl80211AclPolicy),
+    /// ISO 3166-1 alpha-2 regulatory country code
+    /// (`NL80211_ATTR_REG_ALPHA2`).
+    RegAlpha2([u8; 2]),
+    /// Regulatory rules (`NL80211_ATTR_REG_RULES`).
+    RegRules(Vec<Nl80211RegRule>),
     Wdev(u64),
     Generation(u32),
     Use4Addr(bool),
@@ -864,6 +1032,8 @@ impl Nla for Nl80211Attr {
             Self::MacAddrs(_) => NL80211_ATTR_MAC_ADDRS,
             Self::ApIsolate(_) => NL80211_ATTR_AP_ISOLATE,
             Self::AclPolicy(_) => NL80211_ATTR_ACL_POLICY,
+            Self::RegAlpha2(_) => NL80211_ATTR_REG_ALPHA2,
+            Self::RegRules(_) => NL80211_ATTR_REG_RULES,
             Self::Wdev(_) => NL80211_ATTR_WDEV,
             Self::Generation(_) => NL80211_ATTR_GENERATION,
             Self::Use4Addr(_) => NL80211_ATTR_4ADDR,
@@ -1074,6 +1244,13 @@ impl Nla for Nl80211Attr {
             }
             Self::ApIsolate(enabled) => out.push(u8::from(*enabled)),
             Self::AclPolicy(policy) => append_u32(out, (*policy).into()),
+            Self::RegAlpha2(country) => {
+                out.extend_from_slice(country);
+                out.push(0);
+            }
+            Self::RegRules(rules) => {
+                Nl80211RegRulesNlas::from(rules).as_slice().emit(out)?
+            }
             Self::IfName(s) | Self::WiphyName(s) => {
                 out.extend_from_slice(s.as_bytes());
                 out.push(0);
@@ -1299,6 +1476,20 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
                 );
                 Self::AclPolicy(parse_u32(payload).context(err_msg)?.into())
             }
+            NL80211_ATTR_REG_ALPHA2 => {
+                let country = match payload {
+                    [first, second] => [*first, *second],
+                    [first, second, 0] => [*first, *second],
+                    _ => {
+                        return Err(format!(
+                            "Invalid NL80211_ATTR_REG_ALPHA2 value {payload:?}"
+                        )
+                        .into());
+                    }
+                };
+                Self::RegAlpha2(country)
+            }
+            NL80211_ATTR_REG_RULES => Self::RegRules(parse_reg_rules(payload)?),
             NL80211_ATTR_GENERATION => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_GENERATION value {payload:?}"
