@@ -351,7 +351,7 @@ const NL80211_ATTR_WIPHY_BANDS: u16 = 22;
 // const NL80211_ATTR_BSS_CTS_PROT:u16 = 28;
 // const NL80211_ATTR_BSS_SHORT_PREAMBLE:u16 = 29;
 // const NL80211_ATTR_BSS_SHORT_SLOT_TIME:u16 = 30;
-// const NL80211_ATTR_HT_CAPABILITY:u16 = 31;
+const NL80211_ATTR_HT_CAPABILITY: u16 = 31;
 const NL80211_ATTR_SUPPORTED_IFTYPES: u16 = 32;
 const NL80211_ATTR_REG_ALPHA2: u16 = 33;
 const NL80211_ATTR_REG_RULES: u16 = 34;
@@ -590,7 +590,7 @@ const NL80211_ATTR_TXQ_STATS: u16 = 265;
 const NL80211_ATTR_TXQ_LIMIT: u16 = 266;
 const NL80211_ATTR_TXQ_MEMORY_LIMIT: u16 = 267;
 const NL80211_ATTR_TXQ_QUANTUM: u16 = 268;
-// const NL80211_ATTR_HE_CAPABILITY:u16 = 269;
+const NL80211_ATTR_HE_CAPABILITY: u16 = 269;
 // const NL80211_ATTR_FTM_RESPONDER:u16 = 270;
 // const NL80211_ATTR_FTM_RESPONDER_STATS:u16 = 271;
 // const NL80211_ATTR_TIMEOUT:u16 = 272;
@@ -759,6 +759,12 @@ pub enum Nl80211Attr {
     /// Station supported operating classes
     /// (`NL80211_ATTR_STA_SUPPORTED_OPER_CLASSES`).
     StaSupportedOperClasses(Vec<u8>),
+    /// HT Capabilities element body for a station
+    /// (`NL80211_ATTR_HT_CAPABILITY`).
+    HtCapability(Vec<u8>),
+    /// HE Capabilities element body without the Element ID Extension octet
+    /// (`NL80211_ATTR_HE_CAPABILITY`).
+    HeCapability(Vec<u8>),
     /// Hidden SSID mode (`NL80211_ATTR_HIDDEN_SSID`).
     HiddenSsid(u32),
     /// Information elements for Probe Response frames
@@ -1062,6 +1068,8 @@ impl Nla for Nl80211Attr {
             Self::StaSupportedOperClasses(_) => {
                 NL80211_ATTR_STA_SUPPORTED_OPER_CLASSES
             }
+            Self::HtCapability(_) => NL80211_ATTR_HT_CAPABILITY,
+            Self::HeCapability(_) => NL80211_ATTR_HE_CAPABILITY,
             Self::HiddenSsid(_) => NL80211_ATTR_HIDDEN_SSID,
             Self::IeProbeResp(_) => NL80211_ATTR_IE_PROBE_RESP,
             Self::IeAssocResp(_) => NL80211_ATTR_IE_ASSOC_RESP,
@@ -1268,6 +1276,8 @@ impl Nla for Nl80211Attr {
             | Self::StaExtCapability(b)
             | Self::StaSupportedChannels(b)
             | Self::StaSupportedOperClasses(b)
+            | Self::HtCapability(b)
+            | Self::HeCapability(b)
             | Self::IeProbeResp(b)
             | Self::IeAssocResp(b)
             | Self::ProbeResp(b) => out.extend_from_slice(b),
@@ -1626,6 +1636,8 @@ impl<'a> Parseable<NlaBuffer<'a>> for Nl80211Attr {
             NL80211_ATTR_STA_SUPPORTED_OPER_CLASSES => {
                 Self::StaSupportedOperClasses(payload.to_vec())
             }
+            NL80211_ATTR_HT_CAPABILITY => Self::HtCapability(payload.to_vec()),
+            NL80211_ATTR_HE_CAPABILITY => Self::HeCapability(payload.to_vec()),
             NL80211_ATTR_HIDDEN_SSID => {
                 let err_msg = format!(
                     "Invalid NL80211_ATTR_HIDDEN_SSID value {payload:?}"
