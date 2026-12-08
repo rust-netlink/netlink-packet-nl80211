@@ -1267,6 +1267,10 @@ impl Nla for Nl80211Attr {
         }
     }
 
+    fn is_nested(&self) -> bool {
+        matches!(self, Self::ScanSsids(_)) || (self.kind() & NLA_F_NESTED) != 0
+    }
+
     fn emit_value(&self, out: &mut Vec<u8>) -> Result<(), EncodeError> {
         match self {
             Self::IfIndex(d)

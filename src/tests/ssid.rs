@@ -80,6 +80,13 @@ fn scan_ssids_roundtrip_without_derived_attributes() {
 }
 
 #[test]
+fn scan_ssids_uses_is_nested_instead_of_flagging_kind() {
+    let attr = Nl80211Attr::ScanSsids(vec![Nl80211Ssid::from("Test-WIFI")]);
+    assert_eq!(attr.kind(), 45);
+    assert!(attr.is_nested());
+}
+
+#[test]
 fn information_element_ssid_roundtrips_without_derived_elements() {
     for ssid in [
         Nl80211Ssid::from("Test-WIFI"),
